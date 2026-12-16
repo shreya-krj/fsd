@@ -1,0 +1,171 @@
+1. Install packages
+npm install express jsonwebtoken bcrypt
+
+
+2. Project structure
+project/
+│
+├── app.js
+├── routes/
+│   └── authRoutes.js
+└── middleware/
+    └── authMiddleware.js
+
+
+3. app.js
+
+const express = require('express');
+const authRoutes = require('./routes/authRoutes');
+
+const app = express();
+
+app.use(express.json());
+app.use('/', authRoutes);
+
+app.listen(3000, () => console.log('Server running on port 3000'));
+module.exports=app;
+
+
+
+4. routes/authRoutes.js
+This file handles registration, login and token generation.
+
+const express = require('express');
+const jwt = require('jsonwebtoken');
+const bcrypt = require('bcrypt');
+const authMiddleware = require('../middleware/authMiddleware');
+
+const router = express.Router();
+const SECRET_KEY = 'mySecretKeyVVCE';
+
+let users = [];
+
+// Register
+router.post('/register', async (req, res) => {
+    const { username, password } = req.body;
+
+    users.push({
+        username,
+        password: await bcrypt.hash(password, 10)
+    });
+
+    res.json({ message: 'User registered successfully' });
+});
+
+// Login
+router.post('/login', async (req, res) => {
+    const { username, password } = req.body;
+    const user = users.find(u => u.username === username);
+
+    if (!user || !(await bcrypt.compare(password, user.password)))
+        return res.status(401).json({
+            message: 'Invalid username or password'
+        });
+
+    const token = jwt.sign(
+        { username },
+        SECRET_KEY,
+        { expiresIn: '1h' }
+    );
+
+    res.json({ message: 'Login successful', token });
+});
+
+// Protected route
+router.get('/profile', authMiddleware, (req, res) => {
+    res.json({ message: 'Access granted', user: req.user });
+});
+
+module.exports = router;
+
+
+
+5. middleware/authMiddleware.js
+This checks whether the JWT token is valid.
+
+const jwt = require('jsonwebtoken');
+const SECRET_KEY = 'mySecretKeyVVCE';
+
+module.exports = (req, res, next) => {
+    const token = req.headers.authorization?.split(' ')[1];
+
+    if (!token)
+        return res.status(401).json({
+            message: 'Access denied. Token missing.'
+        });
+
+    try {
+        req.user = jwt.verify(token, SECRET_KEY);
+        next();
+    } catch (err) {
+        res.status(403).json({
+            message: 'Invalid or expired token'
+        });
+    }
+};
+
+7. Postman testing
+There are only 4 important test cases.
+
+Test 1: Register
+- Method: POST
+- URL: http://localhost:3000/register
+- Body → raw → JSON
+{
+    "username": "admin",
+    "password": "admin123"
+}
+
+
+Response:
+{
+    "message": "User registered successfully"
+}
+
+
+Test 2: Login
+- Method: POST
+- URL: http://localhost:3000/login
+Same JSON body.
+
+Response:
+{
+    "message": "Login successful",
+    "token": "your_generated_token"
+}
+
+
+Copy the generated token.
+
+Test 3: Access protected route
+- Method: GET
+- URL: http://localhost:3000/profile
+- Authorization → Bearer Token
+- Paste your generated token.
+Response:
+{
+    "message": "Access granted",
+    "user": {
+        "username": "admin"
+    }
+}
+
+
+Test 4: Access without token
+
+GET http://localhost:3000/profile
+
+Response:
+{
+    "message": "Access denied. Token missing."
+}
+
+
+Test 5: Invalid token
+
+Enter an incorrect token.
+
+Response:
+{
+    "message": "Invalid or expired token"
+}

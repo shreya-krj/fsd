@@ -1,0 +1,113 @@
+1. Install packages
+npm install express mongoose bcrypt
+
+
+2. User.js (models/User.js)
+
+const mongoose = require('mongoose');
+
+const User = mongoose.model('User', {
+    username: { type: String, required: true, unique: true },
+    password: { type: String, required: true }
+});
+
+module.exports = User;
+
+
+
+3. auth.js (routes/auth.js)
+
+const express = require('express');
+const bcrypt = require('bcrypt');
+const User = require('../models/User');
+const router = express.Router();
+
+// Register
+router.post('/register', async (req, res) => {
+    try {
+        const { username, password } = req.body;
+
+        if (await User.findOne({ username }))
+            return res.status(400).json({ message: 'Username already exists' });
+
+        const user = new User({
+            username,
+            password: await bcrypt.hash(password, 10)
+        });
+
+        await user.save();
+        res.status(201).json({ message: 'User registered successfully' });
+
+    } catch (err) {
+        res.status(500).json({ message: 'Registration failed' });
+    }
+});
+
+// Login
+router.post('/login', async (req, res) => {
+    try {
+        const { username, password } = req.body;
+        const user = await User.findOne({ username });
+
+        if (!user || !(await bcrypt.compare(password, user.password)))
+            return res.status(401).json({ message: 'Invalid username or password' });
+
+        res.status(200).json({ message: 'Login successful' });
+
+    } catch (err) {
+        res.status(500).json({ message: 'Login failed' });
+    }
+});
+
+module.exports = router;
+
+
+
+4. app.js
+
+const express = require('express');
+const mongoose = require('mongoose');
+const app = express();
+
+app.use(express.json());
+
+mongoose.connect('mongodb://127.0.0.1:27017/AuthDB')
+    .then(() => console.log('MongoDB connected'))
+    .catch(err => console.log(err));
+
+app.use('/auth', require('./routes/auth'));
+
+app.listen(3000, () => console.log('Server running on port 3000'));
+module.exports=app;
+
+6. Postman testing
+API 1: Registration
+- Method: POST
+- URL: http://localhost:3000/auth/register
+- Body → raw → JSON
+{
+    "username": "student1",
+    "password": "12345"
+}
+
+
+Response:
+{
+    "message": "User registered successfully"
+}
+
+
+API 2: Login
+- Method: POST
+- URL: http://localhost:3000/auth/login
+- Body → raw → JSON
+{
+    "username": "student1",
+    "password": "12345"
+}
+
+
+Response:
+{
+    "message": "Login successful"
+}
